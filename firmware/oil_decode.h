@@ -1,7 +1,7 @@
 #pragma once
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Decoder for the Apollo Ultrasonic Standard oil tank sensor and its relatives.
+// Decoder for the Apollo Ultrasonic Standard oil tank sensor.
 // Ported from rtl_433, src/devices/oil_standard.c ("Oil Ultrasonic STANDARD FSK", protocol 81):
 //   Copyright (C) 2017 Christian W. Zuckschwerdt <zany@triq.net>
 //   based on code Copyright (C) 2015 David Woodhouse

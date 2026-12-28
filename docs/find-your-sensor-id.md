@@ -39,7 +39,7 @@ Use the `id` as it stands. Without `-F json`, rtl_433 shows the ID in hexadecima
 python -c "print(int('3039', 16))"
 ```
 
-If rtl_433 gives a different `model`, this receiver can't read your sensor. See the [table of sensors](../README.md#will-it-work-with-my-sensor).
+If rtl_433 gives a different `model`, this receiver can't read your sensor as it stands.
 
 ## Don't re-pair the sensor
 

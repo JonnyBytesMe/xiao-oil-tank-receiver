@@ -12,20 +12,11 @@ Reads an Apollo Ultrasonic oil tank sensor by radio and sends the level to Home 
 - **Not a safety device.** Don't make it your only warning of low oil, a leak or theft. Keep the gauge that came with the sensor, and dip the tank now and then.
 - **It only listens.** Nothing in the firmware transmits at 433 MHz. Don't add that: the board and antenna aren't approved for it. The rules on receiving radio signals differ by country, so read only your own sensor.
 
-## Will it work with my sensor?
+## Which sensor it reads
 
-Look for the name on the sensor or in its manual. The name in brackets is what [rtl_433](https://github.com/merbanan/rtl_433) calls it.
+The **Apollo Ultrasonic Standard**, by Dunraven Systems. It's the one on my tank, and [rtl_433](https://github.com/merbanan/rtl_433) calls it `Oil-SonicStd`.
 
-| Sensor | This receiver |
-|---|---|
-| Apollo Ultrasonic Standard, by Dunraven Systems (`Oil-SonicStd`) | Yes. This is the one it was made for |
-| Tekelek TEK377E, the European version (`Oil-SonicStd`) | Should work: rtl_433 lists it with the same signal. Not tried |
-| Apollo Visual | Maybe. rtl_433 says it may use the same signal. Not tried |
-| Beckett Rocket TEK377A, the American version | No. Different frequency (915 MHz) and radio type |
-| Apollo Ultrasonic Smart (`Oil-SonicSmart`) | No. Different message |
-| Watchman Sonic, Sonic Plus and Sonic Advanced; Tekelek TEK608A | No. Different messages |
-
-If yours is a "No", rtl_433 on a computer with a USB radio stick reads all of those. See [other ways to do it](docs/troubleshooting.md#other-ways-to-do-it).
+If you have a different sensor, you're welcome to adapt the code to it yourself.
 
 ## What you need
 
