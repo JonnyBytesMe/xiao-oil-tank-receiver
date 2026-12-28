@@ -1,0 +1,85 @@
+partdown 3
+part "Lid" {
+  material "PLA"
+  color "#3a3d42"
+  made by print(walls: 5, infill: 100, layer: 0.25 mm, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+  use base = part("base.part")
+
+  param lid_t: length = 2 mm in 1.6..3 mm "Lid thickness"
+  // why: the antenna leaves above the base's end wall and over the lid screw, so the lid is deep enough for that
+  let ceil_z = 26.35 mm
+  let ax_z = 20.5 mm
+  let lip_z = base.seam - 1.8 mm
+  let top_z = ceil_z + lid_t
+  let mid_x = (base.ox0 + base.ox1) / 2
+  // The nut is printed in: upside down on the bed, the print at 21.2 mm, the nut drops in, and the rest closes over it
+  // why: 7.15 and 9.65 land on whole 0.25 mm layers, and leave 0.1 mm over a 2.4 mm nut
+  let nut_z = 7.15 mm
+  // why: connector makers ask for 6.5 mm or more round a 1/4-36 thread, and printed holes come out a little small
+  param ant_hole: length = 6.7 mm in 6.3..8 mm "Antenna hole"
+  param ant_wall: length = 3.6 mm in 2.5..5 mm "Wall behind the antenna nut"
+  // why: these connectors have a six-sided 11 mm flange. A six-sided pocket takes it, and stops it turning as the nut goes on
+  param pocket_af: length = 11.7 mm in 10.5..11.7 mm "Flange pocket, across flats"
+
+  sketch outside_plan on xy(base.seam) { outline = rect(base.ox1 - base.ox0, 2 * base.oy, center: [mid_x, 0], corner: [3 mm, 5 mm, 5 mm, 3 mm]) }
+  body = extrude(outside_plan, top_z - base.seam)
+  top_edge = chamfer(edges(body.top, body.sides), 1.2 mm)
+  sketch inside_plan on xy(ceil_z) { outline = rect(base.x1 - base.x0, 2 * base.hy, center: [(base.x0 + base.x1) / 2, 0], corner: [0.8 mm, 2.6 mm, 2.6 mm, 0.8 mm]) }
+  cavity = cut(inside_plan, depth: ceil_z - base.seam + 1 mm)
+
+  // Post that hides the M3 nut
+  sketch post_plan on xy(base.post_top + 0.1 mm) { outline = circle(d: 10.5 mm, center: [base.post_x, 0]) }
+  post = extrude(post_plan, ceil_z - base.post_top)
+  // Block that carries the antenna connector and ties the nut post to both side walls
+  sketch block_plan on xy(9 mm) { outline = rect(9 mm, 18.4 mm, center: [58.5 mm, 0]) + rect(12.75 mm, 16 mm, center: [60.375 mm, 0]) }
+  antenna_block = extrude(block_plan, ceil_z - 9 mm + 0.1 mm)
+  sketch end_plan on xy(base.seam + 0.2 mm) { outline = rect(4.2 mm, 18 mm, center: [65.1 mm, 0]) }
+  antenna_wall = extrude(end_plan, ceil_z - base.seam)
+  sketch pocket_plan on xy(nut_z + 2.5 mm) { outline = ngon(6, across: 6 mm, center: [base.post_x, 0], turn: 30 deg) }
+  nut_pocket = cut(pocket_plan, depth: 2.5 mm)
+  // why: the layers over the nut are a slot, then a square, then the round hole, so each one is held by the walls
+  sketch bridge_a_plan on xy(nut_z + 0.1 mm) { outline = rect(6 mm, 3.4 mm, center: [base.post_x, 0]) & ngon(6, across: 6 mm, center: [base.post_x, 0], turn: 30 deg) }
+  nut_bridge_a = cut(bridge_a_plan, depth: 0.35 mm)
+  sketch bridge_b_plan on xy(nut_z - 0.15 mm) { outline = rect(3.4 mm, 3.4 mm, center: [base.post_x, 0]) }
+  nut_bridge_b = cut(bridge_b_plan, depth: 0.35 mm)
+  sketch screw_plan on xy(13.6 mm) { outline = circle(d: 3.4 mm, center: [base.post_x, 0]) }
+  screw_hole = cut(screw_plan, depth: 14 mm - base.post_top)
+
+  // A rim inside the base's walls keeps the lid square
+  // why: it stands off the walls where the flat Wi-Fi antenna sits behind it
+  sketch lip_plan on xy(lip_z) { outline = rect(21 mm, 1.2 mm, center: [11.1 mm, 9.7 mm]) + rect(43 mm, 1.2 mm, center: [42.5 mm, 9.2 mm]) + rect(9.4 mm, 1.2 mm, center: [5.3 mm, -9.7 mm]) + rect(55 mm, 1.2 mm, center: [36.5 mm, -9.2 mm]) }
+  side_lips = extrude(lip_plan, ceil_z - lip_z + 0.1 mm)
+  sketch front_lip_plan on xy(lip_z) { outline = rect(1.2 mm, 17 mm, center: [0.45 mm, 0]) }
+  front_lip = extrude(front_lip_plan, ceil_z - lip_z + 0.1 mm)
+  // The hook holds the USB end, so one screw at the other end is enough
+  sketch hook_plan on xz { outline = polygon([[0.2 mm, lip_z], [-0.95 mm, lip_z], [-0.95 mm, lip_z + 0.3 mm], [-0.15 mm, lip_z + 1.1 mm], [0.2 mm, lip_z + 1.1 mm]]) }
+  front_hook = extrude(hook_plan, 10 mm, both: true)
+
+  // These sit just above the Wio board and stop it lifting off its socket
+  sketch hold_plan on xy(6.42 mm) {
+    one = rect(13 mm, 2.2 mm, center: [11.5 mm, 8.1 mm])
+    outline = one + mirror(one, across: x)
+  }
+  hold_downs = extrude(hold_plan, ceil_z - 6.42 mm + 0.1 mm)
+
+  // why: flat side up and down, so the widest bridge is 6.8 mm and it prints without support
+  let half = pocket_af / 2
+  let hole_r = ant_hole / 2
+  sketch tunnel_plan on yz(base.ox1 - ant_wall) {
+    outline = polygon([[-1.1547 * half, ax_z], [-0.57735 * half, ax_z - half], [0.57735 * half, ax_z - half], [1.1547 * half, ax_z], [0.57735 * half, ax_z + half], [-0.57735 * half, ax_z + half]])
+  }
+  connector_tunnel = cut(tunnel_plan, depth: 14 mm)
+  sketch antenna_plan on yz(base.ox1 + 1 mm) {
+    outline = circle(d: ant_hole, center: [0, ax_z]) + polygon([[-0.7071 * hole_r, ax_z - 0.7071 * hole_r], [-0.32 * hole_r, ax_z - 1.09 * hole_r], [0.32 * hole_r, ax_z - 1.09 * hole_r], [0.7071 * hole_r, ax_z - 0.7071 * hole_r]])
+  }
+  antenna_hole = cut(antenna_plan, depth: ant_wall + 2 mm)
+
+  sketch mark_plan on body.top { words = text("433 MHz", height: 4.2 mm, font: bold, at: [33.5 mm, -2.1 mm], align: center) }
+  mark = cut(mark_plan, depth: 0.4 mm)
+
+  frame home = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame ant_seat = place(origin: [base.ox1, 0, ax_z], z: [1, 0, 0], x: [0, 1, 0])
+  frame hinge = place(origin: [base.ox0, 0, base.seam], z: [0, -1, 0], x: [1, 0, 0])
+  frame print_bed = place(body.top, at: [0, 0])
+}

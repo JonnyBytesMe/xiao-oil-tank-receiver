@@ -1,0 +1,5 @@
+.esphome/
+secrets.yaml
+*.bin
+test/test_decode
+test/test_decode.exe

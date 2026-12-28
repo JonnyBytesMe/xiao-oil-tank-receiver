@@ -1,0 +1,109 @@
+partdown 3
+part "Base" {
+  material "PLA"
+  color "#2b2d31"
+  made by print(walls: 3, infill: 20, layer: 0.25 mm, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  // X runs from the USB end to the antenna, Y = 0 is the centre, Z = 0 is the underside of the XIAO.
+  // why: the header pins reach 8.5 mm below the board
+  param under: length = 9.2 mm in 9..12 mm "Space under the XIAO"
+  param wall: length = 2 mm in 2..3 mm "Wall thickness"
+  param floor_t: length = 2 mm in 1.6..3 mm "Back thickness"
+  let hy = 10.5 mm
+  let oy = hy + wall
+  let x0 = -0.35 mm
+  let ox0 = -2.35 mm
+  // why: the 433 MHz antenna lies on the side wall beyond the board, so the case is as long and tall as that needs
+  let x1 = 67 mm
+  let ox1 = x1 + wall
+  let z0 = -under
+  let zb = z0 - floor_t
+  let seam = 13.4 mm
+  let usb_z = 2.86 mm
+  let post_x = 59 mm
+  // why: this and the steps above it land on whole 0.25 mm layers
+  let seat = -3 mm
+  let post_top = 1 mm
+
+  // The outside, rounded tighter at the USB end
+  sketch outside_plan on xy(zb) { outline = rect(ox1 - ox0, 2 * oy, center: [(ox0 + ox1) / 2, 0], corner: [3 mm, 5 mm, 5 mm, 3 mm]) }
+  body = extrude(outside_plan, seam - zb)
+  back_edge = chamfer(edges(body.bottom, body.sides), 0.6 mm)
+  sketch inside_plan on xy(seam + 1 mm) { outline = rect(x1 - x0, 2 * hy, center: [(x0 + x1) / 2, 0], corner: [0.8 mm, 2.6 mm, 2.6 mm, 0.8 mm]) }
+  cavity = cut(inside_plan, depth: seam + 1 mm - z0)
+
+  // Corner posts under the USB end, clear of the header pins.
+  sketch front_plan on xy(z0) {
+    one = rect(1.6 mm, 3.1 mm, center: [0.45 mm, 7.05 mm])
+    outline = one + mirror(one, across: x)
+  }
+  front_posts = extrude(front_plan, -z0)
+  // Fins stop the board sliding sideways, between the solder pads
+  sketch guide_plan on xy(z0) {
+    one = rect(0.9 mm, 1.3 mm, center: [4.2 mm, 9.85 mm]) + rect(0.85 mm, 1.3 mm, center: [6.73 mm, 9.85 mm])
+    outline = one + mirror(one, across: x)
+  }
+  guides = extrude(guide_plan, 1 mm - z0)
+
+  // Two rests hold the board's far end, between the header rows, with a low stop behind it
+  sketch rest_plan on xy(z0) {
+    one = rect(3.1 mm, 3.5 mm, center: [20.95 mm, 4.25 mm])
+    outline = one + mirror(one, across: x)
+  }
+  rests = extrude(rest_plan, -z0)
+  // why: Seeed's drawing has the board 21.14 mm long, 0.2 more than its 3D file, so the stop leaves room for both
+  sketch stop_plan on xy(-0.2 mm) {
+    one = rect(1.1 mm, 3.5 mm, center: [21.95 mm, 4.25 mm])
+    outline = one + mirror(one, across: x)
+  }
+  stops = extrude(stop_plan, 0.8 mm)
+
+  // USB-C opening, with room outside for the plug's body
+  sketch usb_plan on yz(x0 + 1 mm) { outline = rect(9.6 mm, 4.15 mm, center: [0, 3.025 mm]) }
+  usb_opening = cut(usb_plan, depth: x0 + 1 mm - ox0 + 1 mm)
+  sketch plug_plan on yz(ox0 + 0.8 mm) { outline = rect(12.8 mm, 6.8 mm, center: [0, usb_z]) }
+  plug_relief = cut(plug_plan, depth: 1.8 mm)
+
+  // Slots at both ends let warm air through when it hangs upright
+  sketch front_vent_plan on yz(x0 + 0.5 mm) {
+    one = rect(1.6 mm, -z0 - 1.8 mm, center: [0, (z0 - 0.6 mm) / 2])
+    outline = repeat(one, at: row(from: [-4.5 mm, 0], to: [4.5 mm, 0], count: 4))
+  }
+  front_vents = cut(front_vent_plan, depth: x0 + 0.5 mm - ox0 + 1 mm)
+  sketch far_vent_plan on yz(ox1 + 1 mm) { outline = rect(1.6 mm, 9 mm, center: [-7.7 mm, 1.5 mm]) + rect(1.6 mm, 9 mm, center: [7.7 mm, 1.5 mm]) }
+  far_vents = cut(far_vent_plan, depth: wall + 1.5 mm)
+
+  // Block that carries the keyhole
+  sketch shelf_plan on xy(z0) { outline = rect(21 mm, 11.8 mm, center: [40 mm, 0]) }
+  shelf = extrude(shelf_plan, 4.6 mm)
+
+  // Keyhole on the back, inside its block: one wall screw, antenna up
+  sketch entry_plan on xy(z0 + 3.1 mm) { outline = circle(d: 8.6 mm, center: [38.6 mm, 0]) }
+  keyhole_entry = cut(entry_plan, depth: floor_t + 4.1 mm)
+  sketch channel_plan on xy(z0 + 3.1 mm) { outline = slot(from: [38.6 mm, 0], to: [46 mm, 0], width: 8.6 mm) }
+  keyhole_channel = cut(channel_plan, depth: 3.1 mm)
+  sketch neck_plan on xy(z0 + 0.1 mm) { outline = slot(from: [38.6 mm, 0], to: [46 mm, 0], width: 4.4 mm) }
+  keyhole_neck = cut(neck_plan, depth: floor_t + 1.1 mm)
+
+  // Post for the one M3 screw. The two thin steps let the hole print as clean bridges
+  sketch post_plan on xy(z0) { outline = circle(d: 9.5 mm, center: [post_x, 0]) }
+  post = extrude(post_plan, post_top - z0)
+  sketch head_plan on xy(seat) { outline = circle(d: 6.2 mm, center: [post_x, 0]) }
+  head_recess = cut(head_plan, depth: seat - zb + 1 mm)
+  sketch bridge_a_plan on xy(seat + 0.25 mm) { outline = circle(d: 6.2 mm, center: [post_x, 0]) & rect(3.4 mm, 7 mm, center: [post_x, 0]) }
+  bridge_a = cut(bridge_a_plan, depth: 0.35 mm)
+  sketch bridge_b_plan on xy(seat + 0.5 mm) { outline = rect(3.4 mm, 3.4 mm, center: [post_x, 0]) }
+  bridge_b = cut(bridge_b_plan, depth: 0.4 mm)
+  sketch screw_plan on xy(seat + 7 mm) { outline = circle(d: 3.4 mm, center: [post_x, 0]) }
+  screw_hole = cut(screw_plan, depth: 7 mm)
+
+  // Groove that the lid's front hook catches under
+  sketch groove_plan on xz { outline = polygon([[0, seam - 2.05 mm], [-1.15 mm, seam - 2.05 mm], [-1.15 mm, seam - 1.45 mm], [-0.35 mm, seam - 0.55 mm], [0, seam - 0.55 mm]]) }
+  hook_groove = cut(groove_plan, depth: 10.8 mm, both: true)
+
+  frame home = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame hinge = place(origin: [ox0, 0, seam], z: [0, -1, 0], x: [1, 0, 0])
+  frame screw_seat = place(origin: [post_x, 0, seat], z: [0, 0, -1], x: [1, 0, 0])
+  frame print_bed = place(body.bottom, at: [0, 0])
+}

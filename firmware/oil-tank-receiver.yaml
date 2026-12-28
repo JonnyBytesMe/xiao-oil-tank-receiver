@@ -1,0 +1,235 @@
+# Oil tank receiver: Seeed Studio XIAO ESP32S3 & Wio-SX1262 kit, for the Apollo Ultrasonic Standard tank sensor.
+# Receive only: nothing in this file transmits on 433 MHz. Experimental, use at your own risk. Read ../README.md first.
+#
+# Copy secrets.example.yaml to secrets.yaml, fill it in, then: esphome run oil-tank-receiver.yaml
+substitutions:
+  # Your sensor's ID, 1 to 65535. Leave it at 0 to find it: the receiver then reports every sensor it hears.
+  # The ID changes if the sensor is paired again with its magnet.
+  tank_id: "0"
+
+esphome:
+  name: oil-tank-receiver
+  friendly_name: Oil Tank Receiver
+  min_version: 2026.12.2
+  includes:
+    - oil_decode.h
+  on_boot:
+    priority: -100
+    then:
+      # show the last frame straight after a reboot instead of "unknown" for up to an hour
+      - if:
+          condition:
+            lambda: return id(last_depth) > 0;
+          then:
+            - lambda: |-
+                id(air_gap).publish_state(id(last_depth));
+                id(last_seen).publish_state(ESPTime::from_epoch_utc(id(last_epoch)).strftime("%Y-%m-%dT%H:%M:%S+00:00"));
+
+esp32:
+  board: seeed_xiao_esp32s3
+  variant: esp32s3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+external_components:
+  # ESPHome 2026.12.2 sx126x with two changes, see components/README.md
+  - source: components
+    components: [sx126x]
+
+logger:
+  level: DEBUG
+
+api:
+  encryption:
+    key: !secret api_key
+  reboot_timeout: 0s   # keep listening through a Home Assistant outage
+
+ota:
+  - platform: esphome
+    id: ota_main
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+globals:
+  - id: last_depth
+    type: int
+    restore_value: true
+    initial_value: "0"
+  - id: last_epoch
+    type: uint32_t
+    restore_value: true
+    initial_value: "0"
+  - id: frame_count
+    type: int
+    initial_value: "0"
+  - id: packet_count       # every packet the radio picks up, nearly all noise: proves it is listening
+    type: uint32_t
+    initial_value: "0"
+  - id: packet_rssi
+    type: float
+    initial_value: "NAN"
+
+spi:
+  clk_pin: GPIO7
+  miso_pin: GPIO8
+  mosi_pin: GPIO9
+
+switch:
+  - platform: gpio        # Wio-SX1262 receive-path switch, always on
+    id: rf_rx_enable
+    pin: GPIO38
+    restore_mode: ALWAYS_ON
+    internal: true
+
+sx126x:
+  id: radio
+  cs_pin: GPIO41
+  rst_pin: GPIO42
+  busy_pin: GPIO40
+  dio1_pin: GPIO39
+  hw_version: sx1262
+  rf_switch: true
+  tcxo_voltage: 1_8V
+  tcxo_delay: 20480us    # 5 ms on the chip
+  modulation: FSK
+  frequency: 433915000   # the middle of the two tones measured on one sensor; yours may differ by a few kHz
+  bitrate: 2000          # Manchester chips, 500 us each
+  deviation: 35kHz
+  bandwidth: 117_3kHz
+  preamble_detect: 0
+  sync_value: [0x55, 0x55]   # the changed component uses only the first 12 bits
+  payload_length: 14
+  crc_enable: false
+  rx_start: true
+  on_packet:
+    then:
+      - lambda: |-
+          id(packet_count)++;
+          ESP_LOGD("radio", "packet %u rssi %.1f %s", (unsigned) id(packet_count), rssi, format_hex(x.data(), x.size()).c_str());
+          id(packet_rssi) = rssi;
+          oil::Frame f;
+          if (!oil::decode(x.data(), x.size(), ${tank_id}, f)) return;
+          if (${tank_id} == 0) {  // finder mode
+            char heard[64];
+            snprintf(heard, sizeof(heard), "ID %u, air gap %u cm, %.0f dBm", f.id, f.depth_cm, rssi);
+            ESP_LOGW("oil", "Sensor heard: %s", heard);
+            id(sensor_heard).publish_state(heard);
+            return;
+          }
+          id(got_frame).execute(f.depth_cm, f.flags, f.alarm, f.binding, rssi);
+
+script:
+  - id: got_frame
+    mode: queued
+    parameters:
+      depth: int
+      flags: int
+      alarm: bool
+      binding: bool
+      rssi: float
+    then:
+      - lambda: |-
+          ESP_LOGI("oil", "tank ${tank_id} depth %d cm flags 0x%02X alarm %d binding %d rssi %.1f", (int) depth, (int) flags, alarm, binding, rssi);
+          id(signal_strength).publish_state(rssi);
+          id(frames).publish_state(++id(frame_count));
+          id(flags_raw).publish_state(flags);
+          id(alarm_bit).publish_state(alarm);
+          if (binding) return;
+          id(last_depth) = depth;
+          id(air_gap).publish_state(depth);
+          auto now = id(ha_time).utcnow();
+          if (now.is_valid()) {
+            id(last_epoch) = now.timestamp;
+            id(last_seen).publish_state(now.strftime("%Y-%m-%dT%H:%M:%S+00:00"));
+          }
+
+sensor:
+  - platform: template
+    id: air_gap
+    name: "Air gap"
+    unit_of_measurement: cm
+    device_class: distance
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: template
+    id: signal_strength
+    name: "Tank signal"
+    unit_of_measurement: dBm
+    device_class: signal_strength
+    state_class: measurement
+    entity_category: diagnostic
+    accuracy_decimals: 1
+    update_interval: never
+  - platform: template
+    id: frames
+    name: "Frames since start"
+    state_class: total_increasing
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: sx126x
+    noise_floor:
+      name: "Radio noise floor"
+    update_interval: 60s
+  - platform: template
+    name: "Radio packets"
+    lambda: return id(packet_count);
+    state_class: total_increasing
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 60s
+  - platform: template
+    name: "Radio noise level"
+    lambda: return id(packet_rssi);
+    unit_of_measurement: dBm
+    device_class: signal_strength
+    state_class: measurement
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 60s
+  - platform: template
+    id: flags_raw
+    name: "Flags"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: wifi_signal
+    name: "Wi-Fi signal"
+    entity_category: diagnostic
+    update_interval: 5min
+  - platform: uptime
+    name: "Uptime"
+    entity_category: diagnostic
+    update_interval: 5min
+
+binary_sensor:
+  - platform: template
+    id: alarm_bit
+    name: "Alarm bit"
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: template
+    id: sensor_heard        # only used while tank_id is 0
+    name: "Sensor heard"
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: last_seen
+    name: "Last seen"
+    device_class: timestamp
+    update_interval: never
+
+button:
+  - platform: restart
+    name: "Restart"
+    entity_category: diagnostic
