@@ -10,7 +10,7 @@ Reads an Apollo Ultrasonic oil tank sensor by radio and sends the level to Home 
 - **Not recommended or supported by any manufacturer.** Seeed Studio rates the Wio-SX1262 board for 862 to 930 MHz. This project makes it listen at 433.9 MHz, outside that range. Dunraven Systems, who make the Apollo sensor, have nothing to do with it either.
 - **At your own risk.** Flashing replaces the firmware on the board, and using it this way may affect your warranty. Nobody here can promise that it works, or put right anything that goes wrong.
 - **Not a safety device.** Don't make it your only warning of low oil, a leak or theft. Keep the gauge that came with the sensor, and dip the tank now and then.
-- **It only listens.** Nothing in the firmware transmits at 433 MHz. Don't add that: the board and antenna aren't approved for it. The rules on receiving radio signals differ by country, so read only your own sensor.
+- **It only listens.** Nothing in the firmware transmits at 433 MHz.
 
 ## Which sensor it reads
 
